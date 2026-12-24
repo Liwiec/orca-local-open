@@ -22,7 +22,8 @@ import {
   type LocalChangedPayload,
   type ReadChunkOutput,
   type SendChunkInput,
-  type SendChunkOutput
+  type SendChunkOutput,
+  type SnapshotInfoOutput
 } from './protocol'
 
 interface PendingTransfer {
@@ -45,7 +46,9 @@ interface ActiveSession {
   fileType: string
   docVersion: number
   readOnly: boolean
+  initialSha256: string
   lastKnownSha256: string
+  hasLocalReadOnlyEdits: boolean
   revision: number
   latestBuffer: Buffer | null
   latestSha256: string | null
@@ -242,7 +245,9 @@ export class SessionManager {
         fileType: tr.fileType,
         docVersion: tr.docVersion,
         readOnly: tr.readOnly,
+        initialSha256: hash,
         lastKnownSha256: hash,
+        hasLocalReadOnlyEdits: false,
         revision: 0,
         latestBuffer: null,
         latestSha256: null,
@@ -275,7 +280,9 @@ export class SessionManager {
       session.suppressWatchUntil = Date.now() + 900
       try {
         writeFileSync(localPath, fullBuffer)
+        session.initialSha256 = hash
         session.lastKnownSha256 = hash
+        session.hasLocalReadOnlyEdits = false
         session.pendingRemoteBuffer = null
         session.pendingRemoteVersion = null
         session.stagedRemotePath = null
@@ -299,10 +306,8 @@ export class SessionManager {
       }
     }
 
-    if (!session.readOnly && !session.watcher) {
+    if (!session.watcher) {
       this.startWatcher(session)
-    } else if (session.readOnly && session.watcher) {
-      this.stopWatcher(session)
     }
 
     let opened = false
@@ -378,6 +383,34 @@ export class SessionManager {
     }
   }
 
+  async prepareSnapshot(panelId: string): Promise<SnapshotInfoOutput> {
+    const session = this.sessions.get(panelId)
+    if (!session || !existsSync(session.localPath)) {
+      throw Object.assign(new Error('Local cached file is not available'), {
+        code: 'invalid_params'
+      })
+    }
+    const buf = await this.readFileWithRetry(session.localPath)
+    if (!buf) {
+      throw Object.assign(new Error('File is currently locked by the external app'), {
+        code: 'action_failed'
+      })
+    }
+    if (buf.length > MAX_DOCUMENT_BYTES) {
+      throw Object.assign(new Error('File exceeds 64 MiB limit'), { code: 'too_large' })
+    }
+    session.revision += 1
+    session.latestBuffer = buf
+    session.latestSha256 = sha256Hex(buf)
+    const totalChunks = Math.max(1, Math.ceil(buf.length / CHUNK_SIZE_BYTES))
+    return {
+      revision: session.revision,
+      sizeBytes: buf.length,
+      totalChunks,
+      fileType: session.fileType
+    }
+  }
+
   readChunk(panelId: string, revision: number, index: number): ReadChunkOutput {
     const session = this.sessions.get(panelId)
     if (!session || !session.latestBuffer || session.revision !== revision) {
@@ -436,6 +469,11 @@ export class SessionManager {
     if (!session) return { ok: true }
     this.sessions.delete(panelId)
     this.stopWatcher(session)
+    // Preserve edited local copies for read-only tabs so closing the tab never wipes out user edits.
+    if (session.readOnly && session.hasLocalReadOnlyEdits) {
+      this.log(`preserving edited read-only cache folder: ${session.sessionDir}`)
+      return { ok: true }
+    }
     try {
       rmSync(session.sessionDir, { recursive: true, force: true })
     } catch {
@@ -514,6 +552,9 @@ export class SessionManager {
       session.latestBuffer = buf
       session.latestSha256 = hash
       session.lastKnownSha256 = hash
+      if (session.readOnly && hash !== session.initialSha256) {
+        session.hasLocalReadOnlyEdits = true
+      }
 
       const totalChunks = Math.max(1, Math.ceil(buf.length / CHUNK_SIZE_BYTES))
       this.onLocalChanged(session.panelId, {
@@ -521,7 +562,8 @@ export class SessionManager {
         sha256: hash,
         sizeBytes: buf.length,
         totalChunks,
-        modifiedAt: Date.now()
+        modifiedAt: Date.now(),
+        readOnly: session.readOnly
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)

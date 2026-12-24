@@ -175,7 +175,7 @@ describe('SessionManager', () => {
     }
   })
 
-  test('does not watch or emit changes for read-only documents', async () => {
+  test('detects local edits on read-only documents and preserves edited cache on close', async () => {
     const baseDir = mkdtempSync(join(tmpdir(), 'orca-local-open-ro-'))
     const launcher = makeFakeLauncher()
     const changes: LocalChangedPayload[] = []
@@ -204,10 +204,59 @@ describe('SessionManager', () => {
       assert.equal(res.opened, false)
       assert.equal(res.readOnly, true)
 
-      await sleep(1000)
-      writeFileSync(res.localPath, Buffer.from('%PDF-1.7 modified'))
-      await sleep(400)
-      assert.equal(changes.length, 0)
+      await sleep(1050)
+      const modified = Buffer.from('%PDF-1.7 modified-copy')
+      writeFileSync(res.localPath, modified)
+
+      for (let i = 0; i < 20 && changes.length === 0; i += 1) {
+        await sleep(100)
+      }
+      assert.equal(changes.length, 1)
+      assert.equal(changes[0].readOnly, true)
+
+      // Snapshot returns the edited bytes cleanly.
+      const snap = await mgr.prepareSnapshot('tab-ro')
+      assert.equal(snap.sizeBytes, modified.length)
+      const chunk = mgr.readChunk('tab-ro', snap.revision, 0)
+      assert.equal(Buffer.from(chunk.dataBase64, 'base64').toString('utf8'), modified.toString('utf8'))
+
+      // Closing a read-only tab that has local edits preserves the file on disk.
+      mgr.closeSession('tab-ro')
+      assert.equal(existsSync(res.localPath), true)
+    } finally {
+      mgr.cleanupAll()
+      rmSync(baseDir, { recursive: true, force: true })
+    }
+  })
+
+  test('deletes untouched read-only cache on close', async () => {
+    const baseDir = mkdtempSync(join(tmpdir(), 'orca-local-open-ro-clean-'))
+    const launcher = makeFakeLauncher()
+    const mgr = new SessionManager({
+      baseDir,
+      launcher,
+      getDebounceMs: () => 200,
+      onLocalChanged: () => {},
+      onLocalError: () => {}
+    })
+
+    try {
+      const payload = Buffer.from('%PDF-1.7 untouched')
+      const { transferId } = mgr.beginTransfer('tab-ro-clean', {
+        fileType: 'pdf',
+        totalBytes: payload.length,
+        totalChunks: 1,
+        docVersion: 1,
+        readOnly: true,
+        autoOpen: false,
+        isRemoteUpdate: false
+      })
+      mgr.receiveChunk('tab-ro-clean', { transferId, index: 0, dataBase64: payload.toString('base64') })
+      const res = await mgr.commitTransfer('tab-ro-clean', transferId)
+      assert.equal(existsSync(res.localPath), true)
+
+      mgr.closeSession('tab-ro-clean')
+      assert.equal(existsSync(res.localPath), false)
     } finally {
       mgr.cleanupAll()
       rmSync(baseDir, { recursive: true, force: true })

@@ -9,6 +9,7 @@ export type SessionPhase =
   | 'remote-locked'
   | 'conflict'
   | 'readonly'
+  | 'readonly-edited'
   | 'error'
 
 export interface BeginTransferInput {
@@ -82,6 +83,14 @@ export interface LocalChangedPayload {
   sizeBytes: number
   totalChunks: number
   modifiedAt: number
+  readOnly: boolean
+}
+
+export interface SnapshotInfoOutput {
+  revision: number
+  sizeBytes: number
+  totalChunks: number
+  fileType: string
 }
 
 export interface LocalErrorPayload {
@@ -94,6 +103,7 @@ declare module 'orca' {
     'session.chunk': { input: SendChunkInput; output: SendChunkOutput }
     'session.commit': { input: CommitTransferInput; output: CommitTransferOutput }
     'session.readChunk': { input: ReadChunkInput; output: ReadChunkOutput }
+    'session.prepareSnapshot': { input: Record<string, never> | undefined; output: SnapshotInfoOutput }
     'session.ackSync': { input: AckSyncInput; output: { ok: true } }
     'session.openExternal': { input: { openStagedRemote?: boolean } | undefined; output: ActionResult }
     'session.revealInFolder': { input: Record<string, never> | undefined; output: ActionResult }

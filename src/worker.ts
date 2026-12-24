@@ -39,7 +39,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     log: (msg) => orca.log(msg),
     onLocalChanged: (panelId, payload) => {
       orca.panels.post('local.changed', payload, { panel: panelId })
-      if (notifyOnSync) {
+      if (notifyOnSync && !payload.readOnly) {
         const shortcut = process.platform === 'darwin' ? 'Cmd+S' : 'Ctrl+S'
         void orca.host
           .call('notifications.show', {
@@ -74,6 +74,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   orca.panels.handle('session.readChunk', (input, context) => {
     return manager.readChunk(context.panel.id, input.revision, input.index)
+  })
+
+  orca.panels.handle('session.prepareSnapshot', (_input, context) => {
+    return manager.prepareSnapshot(context.panel.id)
   })
 
   orca.panels.handle('session.ackSync', (input, context) => {
