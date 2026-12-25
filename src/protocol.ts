@@ -1,4 +1,10 @@
-export const CHUNK_SIZE_BYTES = 512 * 1024 // 512 KiB raw per IPC chunk (~683 KiB base64)
+/**
+ * Orca's frame → host `plugin.request` input lane caps messages at 64 KiB (`PANEL_MESSAGE_MAX_BYTES`).
+ * 42 KiB raw bytes (multiple of 3) encodes to 56 KiB base64, leaving ~8 KiB headroom for JSON fields.
+ */
+export const UPLOAD_CHUNK_SIZE_BYTES = 42 * 1024
+/** Worker → editor `plugin.request` answers allow up to 1 MiB (`PLUGIN_PANEL_RESULT_MAX_BYTES`). */
+export const DOWNLOAD_CHUNK_SIZE_BYTES = 512 * 1024
 export const MAX_DOCUMENT_BYTES = 64 * 1024 * 1024 // Orca binary customEditor cap (64 MiB)
 
 export type SessionPhase =

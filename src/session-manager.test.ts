@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { assert, describe, mockHost, mountWorker, test } from 'orca/testing'
 import { base64ToUint8, concatBytes, formatFileSize, splitBytes, uint8ToBase64 } from './editor/bytes'
 import { buildOpenCommand, buildRevealCommand, type OsLauncher } from './os-launcher'
-import { CHUNK_SIZE_BYTES, type LocalChangedPayload } from './protocol'
+import { UPLOAD_CHUNK_SIZE_BYTES, type LocalChangedPayload } from './protocol'
 import { isIgnoredWatchFilename, sanitizeFileType, SessionManager, sha256Hex } from './session-manager'
 import * as workerModule from './worker'
 
@@ -265,17 +265,20 @@ describe('SessionManager', () => {
 })
 
 describe('worker integration via orca/testing', () => {
-  test('registers session handlers and handles chunked begin/chunk/commit/close', async () => {
+  test('registers session handlers and handles multi-chunk 1 MiB begin/chunk/commit/close', async () => {
     const host = mockHost({
       settings: { autoOpenOnTab: false, notifyOnSync: false, watchDebounceMs: 250 }
     })
     const worker = await mountWorker(workerModule, { host })
     try {
-      const data = Buffer.from('hello-remote-word-file')
+      const data = Buffer.allocUnsafe(1024 * 1024)
+      for (let i = 0; i < data.length; i += 1) data[i] = (i * 17) & 0xff
+      const chunks = splitBytes(data, UPLOAD_CHUNK_SIZE_BYTES)
+      assert.ok(chunks.length > 20)
       const begin = await worker.request('session.begin', {
         fileType: 'docx',
         totalBytes: data.length,
-        totalChunks: Math.ceil(data.length / CHUNK_SIZE_BYTES),
+        totalChunks: chunks.length,
         docVersion: 1,
         readOnly: false,
         autoOpen: false,
@@ -283,12 +286,17 @@ describe('worker integration via orca/testing', () => {
       })
       assert.ok(begin.transferId)
 
-      const chunkRes = await worker.request('session.chunk', {
-        transferId: begin.transferId,
-        index: 0,
-        dataBase64: data.toString('base64')
-      })
-      assert.equal(chunkRes.received, 1)
+      for (let i = 0; i < chunks.length; i += 1) {
+        const b64 = uint8ToBase64(chunks[i])
+        // Every upload chunk JSON payload must fit comfortably inside Orca's 64 KiB frame input lane.
+        assert.ok(b64.length < 60 * 1024)
+        const chunkRes = await worker.request('session.chunk', {
+          transferId: begin.transferId,
+          index: i,
+          dataBase64: b64
+        })
+        assert.equal(chunkRes.received, i + 1)
+      }
 
       const commit = await worker.request('session.commit', { transferId: begin.transferId })
       assert.equal(commit.sizeBytes, data.length)

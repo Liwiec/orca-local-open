@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "local-open",
   "name": "Local Open",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Open remote or local Office and document files (.docx, .xlsx, .pptx, .pdf, etc.) directly in your laptop's default desktop app (Word, WPS, Excel, PowerPoint) over Orca's native channel, with automatic save detection back into Orca.",
   "license": "MIT",
   "engines": {

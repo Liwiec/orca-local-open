@@ -1,6 +1,6 @@
 import type { EditorDocument } from 'orca/frame'
 import {
-  CHUNK_SIZE_BYTES,
+  UPLOAD_CHUNK_SIZE_BYTES,
   type CommitTransferOutput,
   type LocalChangedPayload,
   type SessionPhase
@@ -133,6 +133,7 @@ interface ViewState {
   lastSyncTime: string | null
   savedBackNotice: boolean
   savedCopyNotice: boolean
+  progressPercent: number | null
   errorMessage: string | null
   busy: boolean
 }
@@ -147,6 +148,7 @@ const state: ViewState = {
   lastSyncTime: null,
   savedBackNotice: false,
   savedCopyNotice: false,
+  progressPercent: null,
   errorMessage: null,
   busy: false
 }
@@ -168,8 +170,10 @@ function formatTime(ts: number): string {
 
 function getBannerInfo(s: UiStrings): { tone: 'neutral' | 'watching' | 'dirty' | 'warn' | 'danger'; title: string; desc: string } {
   switch (state.phase) {
-    case 'loading':
-      return { tone: 'neutral', title: s.loadingTitle, desc: s.loadingDesc }
+    case 'loading': {
+      const pct = state.progressPercent !== null ? ` (${state.progressPercent}%)` : ''
+      return { tone: 'neutral', title: `${s.loadingTitle}${pct}`, desc: s.loadingDesc }
+    }
     case 'watching':
       if (state.savedBackNotice) {
         return { tone: 'watching', title: s.savedBackTitle, desc: s.savedBackDesc }
@@ -350,6 +354,33 @@ function render(): void {
   root.appendChild(card)
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function requestWithRetry<K extends keyof import('orca').PluginRequests>(
+  name: K,
+  input: import('orca').PluginRequestInput<K>
+): Promise<import('orca').PluginRequestOutput<K>> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      return await (orca.plugin.request as (n: K, i: unknown) => Promise<import('orca').PluginRequestOutput<K>>)(
+        name,
+        input
+      )
+    } catch (err) {
+      const hostErr = err as { code?: string; retryAfterMs?: number } | null
+      if (hostErr?.code === 'rate_limited' && attempt < 19) {
+        const waitMs = Math.min(10_000, Math.max(150, (hostErr.retryAfterMs ?? 500) + 80))
+        await sleep(waitMs)
+        continue
+      }
+      throw err
+    }
+  }
+  throw new Error('Request rate limit retries exhausted')
+}
+
 async function readAutoOpenSetting(): Promise<boolean> {
   try {
     const val = await orca.settings.get('autoOpenOnTab')
@@ -376,6 +407,7 @@ async function syncDocToLocal(
   state.sizeBytes = bytes.byteLength
   state.readOnly = doc.readOnly
   state.busy = true
+  state.progressPercent = null
   state.errorMessage = null
   if (!hasInitialized) {
     state.phase = 'loading'
@@ -388,8 +420,8 @@ async function syncDocToLocal(
         ? opts.forceAutoOpen
         : !opts.isRemoteUpdate && (await readAutoOpenSetting())
 
-    const chunks = splitBytes(bytes, CHUNK_SIZE_BYTES)
-    const { transferId } = await orca.plugin.request('session.begin', {
+    const chunks = splitBytes(bytes, UPLOAD_CHUNK_SIZE_BYTES)
+    const { transferId } = await requestWithRetry('session.begin', {
       fileType: state.fileType,
       totalBytes: bytes.byteLength,
       totalChunks: chunks.length,
@@ -401,15 +433,22 @@ async function syncDocToLocal(
 
     for (let i = 0; i < chunks.length; i += 1) {
       if (seq !== uploadSeq) return
-      await orca.plugin.request('session.chunk', {
+      await requestWithRetry('session.chunk', {
         transferId,
         index: i,
         dataBase64: uint8ToBase64(chunks[i])
       })
+      if (chunks.length > 4) {
+        const pct = Math.min(99, Math.round(((i + 1) / chunks.length) * 100))
+        if (pct !== state.progressPercent) {
+          state.progressPercent = pct
+          render()
+        }
+      }
     }
 
     if (seq !== uploadSeq) return
-    const result: CommitTransferOutput = await orca.plugin.request('session.commit', { transferId })
+    const result: CommitTransferOutput = await requestWithRetry('session.commit', { transferId })
     if (seq !== uploadSeq) return
 
     hasInitialized = true
@@ -417,6 +456,7 @@ async function syncDocToLocal(
     state.stagedRemotePath = result.stagedRemotePath
     state.sizeBytes = result.sizeBytes
     state.savedCopyNotice = false
+    state.progressPercent = null
     state.busy = false
     if (!result.deferredLocked) {
       latestLocalBuffer = bytes.slice().buffer
@@ -459,7 +499,7 @@ async function pullLocalChange(payload: LocalChangedPayload): Promise<void> {
   try {
     const received: Uint8Array[] = []
     for (let i = 0; i < payload.totalChunks; i += 1) {
-      const chunk = await orca.plugin.request('session.readChunk', {
+      const chunk = await requestWithRetry('session.readChunk', {
         revision: payload.revision,
         index: i
       })

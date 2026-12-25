@@ -13,8 +13,9 @@ import {
 import { join } from 'node:path'
 import type { OsLauncher } from './os-launcher'
 import {
-  CHUNK_SIZE_BYTES,
+  DOWNLOAD_CHUNK_SIZE_BYTES,
   MAX_DOCUMENT_BYTES,
+  UPLOAD_CHUNK_SIZE_BYTES,
   type ActionResult,
   type BeginTransferInput,
   type BeginTransferOutput,
@@ -169,7 +170,8 @@ export class SessionManager {
         code: 'too_large'
       })
     }
-    const expectedChunks = input.totalBytes === 0 ? 0 : Math.ceil(input.totalBytes / CHUNK_SIZE_BYTES)
+    const expectedChunks =
+      input.totalBytes === 0 ? 0 : Math.ceil(input.totalBytes / UPLOAD_CHUNK_SIZE_BYTES)
     if (input.totalChunks < 0 || input.totalChunks > expectedChunks + 2) {
       throw Object.assign(new Error('Invalid chunk count'), { code: 'invalid_params' })
     }
@@ -193,7 +195,7 @@ export class SessionManager {
       receivedCount: 0
     })
 
-    return { transferId, chunkSizeBytes: CHUNK_SIZE_BYTES }
+    return { transferId, chunkSizeBytes: UPLOAD_CHUNK_SIZE_BYTES }
   }
 
   receiveChunk(panelId: string, input: SendChunkInput): SendChunkOutput {
@@ -402,7 +404,7 @@ export class SessionManager {
     session.revision += 1
     session.latestBuffer = buf
     session.latestSha256 = sha256Hex(buf)
-    const totalChunks = Math.max(1, Math.ceil(buf.length / CHUNK_SIZE_BYTES))
+    const totalChunks = Math.max(1, Math.ceil(buf.length / DOWNLOAD_CHUNK_SIZE_BYTES))
     return {
       revision: session.revision,
       sizeBytes: buf.length,
@@ -418,12 +420,12 @@ export class SessionManager {
         code: 'conflict'
       })
     }
-    const totalChunks = Math.max(1, Math.ceil(session.latestBuffer.length / CHUNK_SIZE_BYTES))
+    const totalChunks = Math.max(1, Math.ceil(session.latestBuffer.length / DOWNLOAD_CHUNK_SIZE_BYTES))
     if (index < 0 || index >= totalChunks) {
       throw Object.assign(new Error('Chunk index out of range'), { code: 'invalid_params' })
     }
-    const start = index * CHUNK_SIZE_BYTES
-    const end = Math.min(start + CHUNK_SIZE_BYTES, session.latestBuffer.length)
+    const start = index * DOWNLOAD_CHUNK_SIZE_BYTES
+    const end = Math.min(start + DOWNLOAD_CHUNK_SIZE_BYTES, session.latestBuffer.length)
     const slice = session.latestBuffer.subarray(start, end)
     return {
       revision,
@@ -556,7 +558,7 @@ export class SessionManager {
         session.hasLocalReadOnlyEdits = true
       }
 
-      const totalChunks = Math.max(1, Math.ceil(buf.length / CHUNK_SIZE_BYTES))
+      const totalChunks = Math.max(1, Math.ceil(buf.length / DOWNLOAD_CHUNK_SIZE_BYTES))
       this.onLocalChanged(session.panelId, {
         revision: session.revision,
         sha256: hash,
