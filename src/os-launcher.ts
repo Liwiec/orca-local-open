@@ -1,10 +1,14 @@
 import { spawn } from 'node:child_process'
 import { dirname } from 'node:path'
-import type { ActionResult } from './protocol'
 
 export interface LaunchCommand {
   command: string
   args: string[]
+}
+
+export interface ActionResult {
+  ok: boolean
+  error: string | null
 }
 
 export interface OsLauncher {

@@ -4,8 +4,8 @@
   "execution": "trusted-worker",
   "id": "local-open",
   "name": "Local Open",
-  "version": "0.3.0",
-  "description": "Open remote or local Office and document files (.docx, .xlsx, .pptx, .pdf, etc.) in your desktop app over Orca's native channel, with automatic edit sync back into Orca.",
+  "version": "1.0.0",
+  "description": "Open remote host documents directly in your desktop app over Tailscale SMB UNC paths — zero Orca popups, zero temp copies, direct Ctrl+S writeback.",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.259"
@@ -13,43 +13,56 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
-    "customEditors": [
+    "commands": [
       {
-        "id": "local-open",
-        "title": "Local Open",
-        "extensions": [
-          ".docx",
-          ".doc",
-          ".docm",
-          ".xlsx",
-          ".xlsm",
-          ".xls",
-          ".xlsb",
-          ".pptx",
-          ".ppt",
-          ".pptm",
-          ".pdf",
-          ".rtf",
-          ".odt",
-          ".ods",
-          ".odp",
-          ".wps",
-          ".et",
-          ".dps"
-        ],
-        "entry": "src/editor/index.html",
-        "priority": "default",
-        "contentKind": "bytes",
-        "frame": "isolated"
+        "id": "localOpen.openFromClipboard",
+        "title": "Local Open: Open Host File from Clipboard",
+        "when": "global"
+      },
+      {
+        "id": "localOpen.revealFromClipboard",
+        "title": "Local Open: Reveal Host File in Folder",
+        "when": "global"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "localOpen.openFromClipboard",
+        "key": "Alt+Shift+O",
+        "when": "global"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "open-host-file",
+        "text": "Host Open",
+        "icon": "open-external",
+        "tone": "neutral",
+        "tooltip": "Open copied remote host file path in local app via Tailscale SMB (Alt+Shift+O)",
+        "command": "localOpen.openFromClipboard"
       }
     ],
     "settings": [
       {
-        "key": "autoOpenOnTab",
-        "title": "Auto-open in default desktop app",
-        "description": "Automatically launch your computer's default app when opening a matching file tab in Orca.",
-        "type": "boolean",
-        "default": true
+        "key": "hostAddress",
+        "title": "Remote host Tailscale IP or hostname",
+        "description": "Tailscale IPv4 address or hostname of the remote host sharing files over SMB (for example, 100.x.y.z).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "pathMappings",
+        "title": "Host path to SMB share mappings (one per line)",
+        "description": "Map each remote host path prefix to its SMB share name (Windows UNC) or local mount path, formatted as HostPrefix=ShareName. Longest prefix matches first. Example: D:\\=DataD",
+        "type": "string",
+        "default": "D:\\=DataD\nE:\\=DataE"
+      },
+      {
+        "key": "allowedExtensions",
+        "title": "Allowed file extensions (comma-separated)",
+        "description": "Only files with these extensions will be opened. Executable and script extensions (.exe, .bat, .ps1, .msi, etc.) are always blocked.",
+        "type": "string",
+        "default": ".docx,.doc,.docm,.xlsx,.xlsm,.xls,.xlsb,.pptx,.ppt,.pptm,.pdf,.rtf,.odt,.ods,.odp,.wps,.et,.dps,.png,.jpg,.jpeg,.webp,.svg,.csv"
       }
     ]
   },
