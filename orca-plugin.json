@@ -4,8 +4,8 @@
   "execution": "trusted-worker",
   "id": "local-open",
   "name": "Local Open",
-  "version": "0.2.1",
-  "description": "Open remote or local Office and document files (.docx, .xlsx, .pptx, .pdf, etc.) directly in your laptop's default desktop app (Word, WPS, Excel, PowerPoint) over Orca's native channel, with automatic save detection back into Orca.",
+  "version": "0.3.0",
+  "description": "Open remote or local Office and document files (.docx, .xlsx, .pptx, .pdf, etc.) in your desktop app over Orca's native channel, with automatic edit sync back into Orca.",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.259"
@@ -47,34 +47,15 @@
       {
         "key": "autoOpenOnTab",
         "title": "Auto-open in default desktop app",
-        "description": "Automatically launch your computer's default app (such as Word, WPS, or Excel) when opening a matching file tab in Orca.",
+        "description": "Automatically launch your computer's default app when opening a matching file tab in Orca.",
         "type": "boolean",
         "default": true
-      },
-      {
-        "key": "notifyOnSync",
-        "title": "Notify when local edits sync to Orca",
-        "description": "Show a desktop notification reminding you to press Ctrl+S / Cmd+S in Orca after a local save is detected.",
-        "type": "boolean",
-        "default": true
-      },
-      {
-        "key": "watchDebounceMs",
-        "title": "Local save debounce delay (ms)",
-        "description": "Delay after a local file change before reading and syncing it back to Orca. Higher values help with slow Office saves.",
-        "type": "integer",
-        "default": 500,
-        "minimum": 200,
-        "maximum": 3000
       }
     ]
   },
   "capabilities": [
     {
       "kind": "settings:own"
-    },
-    {
-      "kind": "notifications:show"
     }
   ]
 }

@@ -20,7 +20,7 @@ interface UiStrings {
   loadingTitle: string
   loadingDesc: string
   watchingTitle: string
-  watchingDesc: string
+  watchingDesc: (shortcut: string) => string
   savedBackTitle: string
   savedBackDesc: string
   dirtyTitle: string
@@ -37,9 +37,6 @@ interface UiStrings {
   readonlyEditedDesc: (time: string) => string
   savedCopyToast: string
   errorTitle: string
-  cacheLabel: string
-  hint: (shortcut: string) => string
-  readonlyHint: string
 }
 
 const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent)
@@ -49,77 +46,67 @@ function getStrings(): UiStrings {
   const zh = typeof orca !== 'undefined' && orca.locale.toLowerCase().startsWith('zh')
   if (zh) {
     return {
-      title: '本机软件打开',
+      title: '本机打开',
       readOnlyBadge: '只读',
       saveShortcut: SAVE_SHORTCUT,
       openBtn: '用本机软件打开',
       saveCopyBtn: '另存本地副本',
-      revealBtn: '打开所在文件夹',
-      reloadBtn: '重新拉取远程版本',
+      revealBtn: '打开文件夹',
+      reloadBtn: '重新拉取',
       applyRemoteBtn: '应用远程更新',
       openStagedBtn: '打开远程副本',
-      loadingTitle: '正在同步到本机缓存…',
-      loadingDesc: '正在通过 Orca 原生通道接收文件字节并准备外部打开。',
-      watchingTitle: '已准备就绪 · 监听本机保存中',
-      watchingDesc: '在本机软件（如 Word / WPS / Excel）编辑并保存后，修改会自动回传到 Orca 缓存。',
-      savedBackTitle: '已写回远程主机',
-      savedBackDesc: '当前版本已同步一致，继续在后台监听后续本地保存。',
-      dirtyTitle: '检测到本机修改，已回传至 Orca 缓冲区',
-      dirtyDesc: (sc, time) => `最近同步：${time}。请在此标签页按 ${sc} 将改动写回远程主机。`,
+      loadingTitle: '正在同步到本机…',
+      loadingDesc: '传输完成后自动调起本机默认软件。',
+      watchingTitle: '已就绪 · 监听本机保存',
+      watchingDesc: (sc) => `本机软件保存后，切回本页按 ${sc} 写回远程。`,
+      savedBackTitle: '已写回远程',
+      savedBackDesc: '继续监听后续本地保存。',
+      dirtyTitle: '本地修改已同步，待写回远程',
+      dirtyDesc: (sc, time) => `${time} 已同步，按 ${sc} 写回远程主机。`,
       remoteUpdatedTitle: '远程文件已更新',
-      remoteUpdatedDesc: '本机缓存已刷新为最新远程版本，点击下方按钮即可重新用本机软件打开。',
-      remoteLockedTitle: '远程文件已更新，但本机文件正被占用',
-      remoteLockedDesc: '外部软件正在锁定当前文件。关闭外部软件后点击「应用远程更新」，或先打开远程副本查看。',
+      remoteUpdatedDesc: '本地缓存已刷新，点击打开最新版。',
+      remoteLockedTitle: '远程已更新（本地文件被占用）',
+      remoteLockedDesc: '关闭外部软件后点击「应用远程更新」，或先打开远程副本。',
       conflictTitle: '检测到远程冲突',
-      conflictDesc: '远程文件在你编辑期间已被外部修改，本地文件仍完整保留在缓存目录，可先打开文件夹备份后再决定是否覆盖。',
-      readonlyTitle: 'Orca 已将当前标签页设为只读 · 仅本机查看',
-      readonlyDesc:
-        '常见于对话中的文件链接、工作区外路径或只读共享目录。如需编辑并回传远程，请从右侧 Files 文件树打开工作区内的文件；在外部软件修改后也可点下方「另存本地副本」。',
-      readonlyEditedTitle: '检测到本机修改（只读标签页无法直接写回远程）',
-      readonlyEditedDesc: (time) =>
-        `最近保存：${time}。改动已保留在本机缓存目录（关闭本标签页不会删除），请点击「另存本地副本」保存到常用目录。`,
+      conflictDesc: '远程文件已被外部修改，本地改动保留在缓存中，可先另存本地副本。',
+      readonlyTitle: '只读模式 · 仅本机查看',
+      readonlyDesc: '从右侧 Files 文件树打开工作区内文件可启用写回；本地修改可点「另存本地副本」。',
+      readonlyEditedTitle: '已检测到本机修改（只读页无法回写）',
+      readonlyEditedDesc: (time) => `${time} 已保留在缓存中，点击「另存本地副本」保存。`,
       savedCopyToast: '已另存到本地副本。',
-      errorTitle: '操作遇到问题',
-      cacheLabel: '本机缓存',
-      hint: (sc) => `提示：在外部软件按 ${sc} 保存后，切回本页再按一次 ${sc} 即可安全写回远程（自带防覆盖冲突检查）。`,
-      readonlyHint: '提示：如需直接编辑并写回远程主机，请关掉本页后从右侧 Files 文件树打开该文件。'
+      errorTitle: '打开失败'
     }
   }
   return {
     title: 'Local Open',
     readOnlyBadge: 'Read-only',
     saveShortcut: SAVE_SHORTCUT,
-    openBtn: 'Open in Default App',
-    saveCopyBtn: 'Save Local Copy',
-    revealBtn: 'Reveal in Folder',
-    reloadBtn: 'Reload from Remote',
-    applyRemoteBtn: 'Apply Remote Update',
+    openBtn: 'Open Locally',
+    saveCopyBtn: 'Save Copy',
+    revealBtn: 'Show Folder',
+    reloadBtn: 'Reload',
+    applyRemoteBtn: 'Apply Update',
     openStagedBtn: 'Open Remote Copy',
     loadingTitle: 'Syncing to local cache…',
-    loadingDesc: 'Transferring document bytes over Orca and preparing your desktop app.',
-    watchingTitle: 'Ready · Watching for local saves',
-    watchingDesc: 'Edit and save in your desktop app (Word, WPS, Excel, etc.) to sync changes back into Orca.',
-    savedBackTitle: 'Saved back to remote host',
-    savedBackDesc: 'Remote and local copies match. Continuing to watch for future saves.',
-    dirtyTitle: 'Local changes synced to Orca buffer',
-    dirtyDesc: (sc, time) => `Synced at ${time}. Press ${sc} in this tab to write changes back to the remote host.`,
+    loadingDesc: 'Opening in your default desktop app once ready.',
+    watchingTitle: 'Ready · Watching saves',
+    watchingDesc: (sc) => `Save in your desktop app, then press ${sc} here to write back.`,
+    savedBackTitle: 'Saved to remote host',
+    savedBackDesc: 'Continuing to watch for local saves.',
+    dirtyTitle: 'Local changes ready to save',
+    dirtyDesc: (sc, time) => `Synced at ${time}. Press ${sc} here to write back.`,
     remoteUpdatedTitle: 'Remote file updated',
-    remoteUpdatedDesc: 'Local cache refreshed with the latest remote version. Click below to reopen it.',
-    remoteLockedTitle: 'Remote file updated while locked locally',
-    remoteLockedDesc: 'Close the file in your external app and click Apply Remote Update, or open the staged remote copy.',
+    remoteUpdatedDesc: 'Local cache refreshed. Click Open Locally to view.',
+    remoteLockedTitle: 'Remote updated while file is open',
+    remoteLockedDesc: 'Close the external app and click Apply Update, or open the remote copy.',
     conflictTitle: 'Remote conflict detected',
-    conflictDesc: 'The remote file changed while you edited locally. Your local file is preserved in the cache folder.',
-    readonlyTitle: 'Opened read-only by Orca · Local view',
-    readonlyDesc:
-      'Common for chat file links, files outside the workspace, or read-only shared folders. Open workspace files from the right-side Files tree to sync edits back, or use Save Local Copy after editing locally.',
-    readonlyEditedTitle: 'Local edits detected (read-only tab cannot write back)',
-    readonlyEditedDesc: (time) =>
-      `Saved locally at ${time}. Your edited cache file will be preserved when this tab closes — click Save Local Copy to keep it in your preferred folder.`,
+    conflictDesc: 'Remote file changed externally. Save a local copy before reloading.',
+    readonlyTitle: 'Read-only · Local view',
+    readonlyDesc: 'Open workspace files from Files explorer to sync back, or use Save Copy.',
+    readonlyEditedTitle: 'Local edits preserved (read-only tab)',
+    readonlyEditedDesc: (time) => `Saved at ${time}. Click Save Copy to keep your edited file.`,
     savedCopyToast: 'Saved local copy.',
-    errorTitle: 'Something went wrong',
-    cacheLabel: 'Local cache',
-    hint: (sc) => `Tip: Save in your desktop app, then press ${sc} here to atomically write back to the remote host with conflict protection.`,
-    readonlyHint: 'Tip: To edit and write back to the remote host, open this file from the right-side Files explorer instead.'
+    errorTitle: 'Open failed'
   }
 }
 
@@ -168,7 +155,9 @@ function formatTime(ts: number): string {
   }
 }
 
-function getBannerInfo(s: UiStrings): { tone: 'neutral' | 'watching' | 'dirty' | 'warn' | 'danger'; title: string; desc: string } {
+function getBannerInfo(
+  s: UiStrings
+): { tone: 'neutral' | 'watching' | 'dirty' | 'warn' | 'danger'; title: string; desc: string } {
   switch (state.phase) {
     case 'loading': {
       const pct = state.progressPercent !== null ? ` (${state.progressPercent}%)` : ''
@@ -178,7 +167,7 @@ function getBannerInfo(s: UiStrings): { tone: 'neutral' | 'watching' | 'dirty' |
       if (state.savedBackNotice) {
         return { tone: 'watching', title: s.savedBackTitle, desc: s.savedBackDesc }
       }
-      return { tone: 'watching', title: s.watchingTitle, desc: s.watchingDesc }
+      return { tone: 'watching', title: s.watchingTitle, desc: s.watchingDesc(s.saveShortcut) }
     case 'dirty-synced':
       return {
         tone: 'dirty',
@@ -217,7 +206,6 @@ function render(): void {
   const card = document.createElement('section')
   card.className = 'lo-card'
 
-  // Header
   const header = document.createElement('div')
   header.className = 'lo-header'
 
@@ -243,7 +231,6 @@ function render(): void {
   header.append(titleGroup, meta)
   card.appendChild(header)
 
-  // Status banner
   const bannerEl = document.createElement('div')
   bannerEl.className = 'lo-banner'
   bannerEl.dataset.tone = banner.tone
@@ -259,7 +246,6 @@ function render(): void {
   bannerEl.append(bannerTitle, bannerDesc)
   card.appendChild(bannerEl)
 
-  // Action buttons
   const actions = document.createElement('div')
   actions.className = 'lo-actions'
 
@@ -323,34 +309,19 @@ function render(): void {
   })
   actions.appendChild(revealBtn)
 
-  const reloadBtn = document.createElement('button')
-  reloadBtn.type = 'button'
-  reloadBtn.className = 'lo-btn'
-  reloadBtn.textContent = s.reloadBtn
-  reloadBtn.disabled = state.busy || !currentDoc
-  reloadBtn.addEventListener('click', () => {
-    if (currentDoc) void syncDocToLocal(currentDoc, { forceAutoOpen: false, isRemoteUpdate: true })
-  })
-  actions.appendChild(reloadBtn)
-
-  card.appendChild(actions)
-
-  // Footer
-  const footer = document.createElement('div')
-  footer.className = 'lo-footer'
-
-  if (state.localPath) {
-    const pathEl = document.createElement('div')
-    pathEl.className = 'lo-path'
-    pathEl.textContent = `${s.cacheLabel}: ${state.localPath}`
-    footer.appendChild(pathEl)
+  if (state.phase === 'error' || state.phase === 'conflict' || state.phase === 'remote-updated') {
+    const reloadBtn = document.createElement('button')
+    reloadBtn.type = 'button'
+    reloadBtn.className = 'lo-btn'
+    reloadBtn.textContent = s.reloadBtn
+    reloadBtn.disabled = state.busy || !currentDoc
+    reloadBtn.addEventListener('click', () => {
+      if (currentDoc) void syncDocToLocal(currentDoc, { forceAutoOpen: false, isRemoteUpdate: true })
+    })
+    actions.appendChild(reloadBtn)
   }
 
-  const hintEl = document.createElement('div')
-  hintEl.textContent = state.readOnly ? s.readonlyHint : s.hint(s.saveShortcut)
-  footer.appendChild(hintEl)
-
-  card.appendChild(footer)
+  card.appendChild(actions)
   root.appendChild(card)
 }
 
@@ -362,16 +333,16 @@ async function requestWithRetry<K extends keyof import('orca').PluginRequests>(
   name: K,
   input: import('orca').PluginRequestInput<K>
 ): Promise<import('orca').PluginRequestOutput<K>> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
+  for (let attempt = 0; attempt < 25; attempt += 1) {
     try {
-      return await (orca.plugin.request as (n: K, i: unknown) => Promise<import('orca').PluginRequestOutput<K>>)(
-        name,
-        input
-      )
+      return await (orca.plugin.request as (
+        n: K,
+        i: unknown
+      ) => Promise<import('orca').PluginRequestOutput<K>>)(name, input)
     } catch (err) {
       const hostErr = err as { code?: string; retryAfterMs?: number } | null
-      if (hostErr?.code === 'rate_limited' && attempt < 19) {
-        const waitMs = Math.min(10_000, Math.max(150, (hostErr.retryAfterMs ?? 500) + 80))
+      if (hostErr?.code === 'rate_limited' && attempt < 24) {
+        const waitMs = Math.min(10_000, Math.max(250, (hostErr.retryAfterMs ?? 500) + 120))
         await sleep(waitMs)
         continue
       }
@@ -471,7 +442,6 @@ async function syncDocToLocal(
     } else if (doc.readOnly) {
       state.phase = 'readonly'
     } else if (opts.isRemoteUpdate && lastSyncedLocalSha && result.sha256 === lastSyncedLocalSha) {
-      // Our own Ctrl+S writeback completed cleanly.
       lastSyncedLocalSha = null
       state.savedBackNotice = true
       state.phase = 'watching'
@@ -487,6 +457,7 @@ async function syncDocToLocal(
   } catch (err) {
     if (seq !== uploadSeq) return
     state.busy = false
+    state.progressPercent = null
     state.phase = 'error'
     state.errorMessage = err instanceof Error ? err.message : String(err)
     render()
@@ -524,7 +495,7 @@ async function pullLocalChange(payload: LocalChangedPayload): Promise<void> {
       content: { kind: 'bytes', bytes: buffer }
     })
 
-    await orca.plugin.request('session.ackSync', {
+    await requestWithRetry('session.ackSync', {
       revision: payload.revision,
       sha256: payload.sha256
     })
@@ -560,7 +531,7 @@ async function handleOpenExternal(openStagedRemote: boolean): Promise<void> {
   state.errorMessage = null
   render()
   try {
-    const res = await orca.plugin.request('session.openExternal', { openStagedRemote })
+    const res = await requestWithRetry('session.openExternal', { openStagedRemote })
     state.busy = false
     if (!res.ok) {
       state.errorMessage = res.error ?? 'Failed to open external app'
@@ -602,7 +573,7 @@ async function handleSaveLocalCopy(): Promise<void> {
 
 async function handleReveal(): Promise<void> {
   try {
-    const res = await orca.plugin.request('session.revealInFolder', {})
+    const res = await requestWithRetry('session.revealInFolder', {})
     if (!res.ok && res.error) {
       state.errorMessage = res.error
       state.phase = 'error'
@@ -619,7 +590,7 @@ async function handleApplyPendingRemote(): Promise<void> {
   state.busy = true
   render()
   try {
-    const res = await orca.plugin.request('session.applyPendingRemote', {})
+    const res = await requestWithRetry('session.applyPendingRemote', {})
     state.busy = false
     if (res.deferredLocked) {
       state.phase = 'remote-locked'

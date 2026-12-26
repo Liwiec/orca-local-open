@@ -265,46 +265,54 @@ describe('SessionManager', () => {
 })
 
 describe('worker integration via orca/testing', () => {
-  test('registers session handlers and handles multi-chunk 1 MiB begin/chunk/commit/close', async () => {
+  test('handles small (50 KB), medium (2 MB), and large (8 MB) multi-chunk transfers with SHA-256 integrity', async () => {
     const host = mockHost({
-      settings: { autoOpenOnTab: false, notifyOnSync: false, watchDebounceMs: 250 }
+      settings: { autoOpenOnTab: false }
     })
     const worker = await mountWorker(workerModule, { host })
     try {
-      const data = Buffer.allocUnsafe(1024 * 1024)
-      for (let i = 0; i < data.length; i += 1) data[i] = (i * 17) & 0xff
-      const chunks = splitBytes(data, UPLOAD_CHUNK_SIZE_BYTES)
-      assert.ok(chunks.length > 20)
-      const begin = await worker.request('session.begin', {
-        fileType: 'docx',
-        totalBytes: data.length,
-        totalChunks: chunks.length,
-        docVersion: 1,
-        readOnly: false,
-        autoOpen: false,
-        isRemoteUpdate: false
-      })
-      assert.ok(begin.transferId)
-
-      for (let i = 0; i < chunks.length; i += 1) {
-        const b64 = uint8ToBase64(chunks[i])
-        // Every upload chunk JSON payload must fit comfortably inside Orca's 64 KiB frame input lane.
-        assert.ok(b64.length < 60 * 1024)
-        const chunkRes = await worker.request('session.chunk', {
-          transferId: begin.transferId,
-          index: i,
-          dataBase64: b64
+      const tiers = [
+        { label: 'small-50kb', size: 50 * 1024 },
+        { label: 'medium-2mb', size: 2 * 1024 * 1024 },
+        { label: 'large-8mb', size: 8 * 1024 * 1024 }
+      ]
+      for (const tier of tiers) {
+        const data = Buffer.allocUnsafe(tier.size)
+        for (let i = 0; i < data.length; i += 1) data[i] = (i * 17 + tier.size) & 0xff
+        const chunks = splitBytes(data, UPLOAD_CHUNK_SIZE_BYTES)
+        const begin = await worker.request('session.begin', {
+          fileType: 'docx',
+          totalBytes: data.length,
+          totalChunks: chunks.length,
+          docVersion: 1,
+          readOnly: false,
+          autoOpen: false,
+          isRemoteUpdate: false
         })
-        assert.equal(chunkRes.received, i + 1)
+        assert.ok(begin.transferId, tier.label)
+
+        for (let i = 0; i < chunks.length; i += 1) {
+          const b64 = uint8ToBase64(chunks[i])
+          assert.ok(b64.length < 60 * 1024, `${tier.label} chunk ${i} must fit 64 KiB lane`)
+          const chunkRes = await worker.request('session.chunk', {
+            transferId: begin.transferId,
+            index: i,
+            dataBase64: b64
+          })
+          assert.equal(chunkRes.received, i + 1)
+        }
+
+        const commit = await worker.request('session.commit', { transferId: begin.transferId })
+        assert.equal(commit.sizeBytes, data.length)
+        assert.equal(commit.sha256, sha256Hex(data))
+        assert.equal(existsSync(commit.localPath), true)
+        const onDisk = readFileSync(commit.localPath)
+        assert.equal(onDisk.length, data.length)
+        assert.equal(sha256Hex(onDisk), sha256Hex(data))
+
+        await worker.request('session.close', {})
+        assert.equal(existsSync(commit.localPath), false)
       }
-
-      const commit = await worker.request('session.commit', { transferId: begin.transferId })
-      assert.equal(commit.sizeBytes, data.length)
-      assert.equal(commit.sha256, sha256Hex(data))
-      assert.equal(existsSync(commit.localPath), true)
-
-      await worker.request('session.close', {})
-      assert.equal(existsSync(commit.localPath), false)
       assert.equal(worker.refusals.length, 0)
     } finally {
       await worker.deactivate()
